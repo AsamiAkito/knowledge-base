@@ -1007,6 +1007,7 @@ let ownerUnlocked=false,wantUnlock=false;
 async function verifyOwner(token){
   const c=ghCfg();
   try{const r=await fetch("https://api.github.com/repos/"+encodeURIComponent(c.owner)+"/"+encodeURIComponent(c.repo),{headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json"},cache:"no-store"});
+    if(r.status===403&&r.headers.get("x-ratelimit-remaining")==="0")return null;   // 限流不算令牌失效
     if(r.status===401||r.status===403||r.status===404)return false;if(!r.ok)return null;
     const j=await r.json();return !!(j.permissions&&(j.permissions.push||j.permissions.admin));}catch(e){return null;}
 }
@@ -1019,7 +1020,7 @@ function openUnlock(){
   form.addEventListener("submit",async e=>{e.preventDefault();const t=(new FormData(form).get("token")||"").trim();if(!t)return;
     const btn=form.querySelector("[type=submit]");btn.disabled=true;
     const ok=await verifyOwner(t);btn.disabled=false;
-    if(ok){const c=ghCfg();c.token=t;localStorage.setItem(KEY_GH,JSON.stringify(c));unlockOwner();closeEl(bg);toast("已解锁编辑");}
+    if(ok){const c=ghCfg();c.token=t;localStorage.setItem(KEY_GH,JSON.stringify(c));unlockOwner();closeEl(bg);setEdit(true);toast("已解锁编辑");}
     else toast(ok===false?"令牌无效或没有写权限":"网络不通，稍后再试");});
 }
 
@@ -2422,7 +2423,7 @@ async function boot(){
   state.expanded=new Set();(function w(nodes){nodes.forEach(n=>{if(n.type==="folder"){state.expanded.add(n.id);w(n.children||[]);}});})(DATA.kb);
   if(!state.kbSel||!locate(state.kbSel))state.kbSel=firstFile();
   if(ownerUnlocked){$("#editBtn").style.display="";
-    verifyOwner(ghCfg().token).then(ok=>{if(ok===false){lockOwner();toast("编辑权限已失效");}});}   // 每次打开后台重新校验
+    verifyOwner(ghCfg().token).then(ok=>{if(ok===false){lockOwner();toast("编辑权限已失效，请重新填写令牌");setTimeout(openUnlock,500);}});}   // 每次打开后台重新校验；失效时直接弹出验证框，不再只剩一个没有按钮的页面
   if(wantUnlock&&!ownerUnlocked)setTimeout(openUnlock,300);
   if(/^#\//.test(location.hash))applyRoute();else _routeReady=false;
   updateBar();render();_routeReady=true;
